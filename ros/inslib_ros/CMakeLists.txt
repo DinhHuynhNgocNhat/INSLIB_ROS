@@ -16,7 +16,7 @@ find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 
-# --- Find the INSLIB repo root (works when the package is symlinked) ---
+# --- 1. Find the INSLIB repo root (works when the package is symlinked) ---
 get_filename_component(PKG_REAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(INSLIB_ROOT_DEFAULT "${PKG_REAL_DIR}/../.." ABSOLUTE)
 set(INSLIB_ROOT "${INSLIB_ROOT_DEFAULT}" CACHE PATH "INSLIB repository root")
@@ -27,7 +27,7 @@ if(NOT EXISTS ${KFCORE_SRC}/kalman_udu.c)
   message(FATAL_ERROR "KFCore not found in ${KFCORE_SRC} - run: git submodule update --init --recursive")
 endif()
 
-# --- INSLIB core as a static library (files used in place, not copied) ---
+# --- 2. INSLIB core as a static library (files used in place, not copied) ---
 add_library(inslib_core STATIC
   ${INSLIB_SRC}/nav_suite.c
   ${INSLIB_SRC}/ins.c
@@ -44,24 +44,27 @@ target_compile_definitions(inslib_core PRIVATE _GNU_SOURCE)
 set_target_properties(inslib_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(inslib_core PUBLIC m)
 
-# --- ROS-free wrapper logic (frame conversion + epoch handling), unit-testable ---
-add_library(inslib_wrapper STATIC src/frame_conv.cpp)
+# --- 3. ROS-free wrapper logic (frame conversion + epoch handling), unit-testable ---
+add_library(inslib_wrapper STATIC src/frame_conv.cpp src/filter_core.cpp)
 target_include_directories(inslib_wrapper PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_link_libraries(inslib_wrapper PUBLIC inslib_core)
 set_target_properties(inslib_wrapper PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# --- Step 2: link test program (replaced in step 5) ---
+# --- 4. Link test program (step 2; replaced by the ROS node in step 5) ---
 add_executable(inslib_node src/main.cpp)
 target_link_libraries(inslib_node inslib_core)
 
 install(TARGETS inslib_node DESTINATION lib/${PROJECT_NAME})
 
-# --- Unit tests (colcon test) ---
+# --- 5. Unit tests (colcon test) ---
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_frame_conv test/test_frame_conv.cpp)
   target_link_libraries(test_frame_conv inslib_wrapper)
+  ament_add_gtest(test_filter_core test/test_filter_core.cpp)
+  target_link_libraries(test_filter_core inslib_wrapper)
 endif()
 
+# --- must stay the LAST line ---
 ament_package()
