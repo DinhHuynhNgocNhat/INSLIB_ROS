@@ -1,11 +1,14 @@
-cmake_minimum_required(VERSION 3.8)
-project(inslib_ros)
+cmake_minimum_required(VERSION 3.16)
+project(inslib_ros C CXX)
 
-if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  add_compile_options(-Wall -Wextra -Wpedantic)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -13,33 +16,38 @@ find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 
-add_executable(inslib_node src/inslib_node.cpp)
-target_include_directories(inslib_node PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
-target_compile_features(inslib_node PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
-ament_target_dependencies(
-  inslib_node
-  "rclcpp"
-  "sensor_msgs"
-  "nav_msgs"
-  "geometry_msgs"
-  "tf2_ros"
-)
-
-install(TARGETS inslib_node
-  DESTINATION lib/${PROJECT_NAME})
-
-if(BUILD_TESTING)
-  find_package(ament_lint_auto REQUIRED)
-  # the following line skips the linter which checks for copyrights
-  # comment the line when a copyright and license is added to all source files
-  set(ament_cmake_copyright_FOUND TRUE)
-  # the following line skips cpplint (only works in a git repo)
-  # comment the line when this package is in a git repo and when
-  # a copyright and license is added to all source files
-  set(ament_cmake_cpplint_FOUND TRUE)
-  ament_lint_auto_find_test_dependencies()
+# --- Find the INSLIB repo root (works when the package is symlinked) ---
+get_filename_component(PKG_REAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
+get_filename_component(INSLIB_ROOT_DEFAULT "${PKG_REAL_DIR}/../.." ABSOLUTE)
+set(INSLIB_ROOT "${INSLIB_ROOT_DEFAULT}" CACHE PATH "INSLIB repository root")
+message(STATUS "INSLIB_ROOT = ${INSLIB_ROOT}")
+set(INSLIB_SRC ${INSLIB_ROOT}/src)
+set(KFCORE_SRC ${INSLIB_ROOT}/KFCore/c)
+if(NOT EXISTS ${KFCORE_SRC}/kalman_udu.c)
+  message(FATAL_ERROR "KFCore not found in ${KFCORE_SRC} - run: git submodule update --init --recursive")
 endif()
+
+# --- INSLIB core as a static library (files used in place, not copied) ---
+add_library(inslib_core STATIC
+  ${INSLIB_SRC}/nav_suite.c
+  ${INSLIB_SRC}/ins.c
+  ${INSLIB_SRC}/ahrs.c
+  ${INSLIB_SRC}/baro_alt.c
+  ${INSLIB_SRC}/geodetic_toolbox.c
+  ${INSLIB_SRC}/magnetic_model.c
+  ${INSLIB_SRC}/log.c
+  ${KFCORE_SRC}/kalman_udu.c
+  ${KFCORE_SRC}/linalg.c
+  ${KFCORE_SRC}/miniblas.c)
+target_include_directories(inslib_core PUBLIC ${INSLIB_SRC} ${KFCORE_SRC})
+target_compile_definitions(inslib_core PRIVATE _GNU_SOURCE)
+set_target_properties(inslib_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(inslib_core PUBLIC m)
+
+# --- Step 2: link test program (replaced in step 5) ---
+add_executable(inslib_node src/main.cpp)
+target_link_libraries(inslib_node inslib_core)
+
+install(TARGETS inslib_node DESTINATION lib/${PROJECT_NAME})
 
 ament_package()
