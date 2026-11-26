@@ -44,10 +44,24 @@ target_compile_definitions(inslib_core PRIVATE _GNU_SOURCE)
 set_target_properties(inslib_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(inslib_core PUBLIC m)
 
+# --- ROS-free wrapper logic (frame conversion + epoch handling), unit-testable ---
+add_library(inslib_wrapper STATIC src/frame_conv.cpp)
+target_include_directories(inslib_wrapper PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+target_link_libraries(inslib_wrapper PUBLIC inslib_core)
+set_target_properties(inslib_wrapper PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # --- Step 2: link test program (replaced in step 5) ---
 add_executable(inslib_node src/main.cpp)
 target_link_libraries(inslib_node inslib_core)
 
 install(TARGETS inslib_node DESTINATION lib/${PROJECT_NAME})
+
+# --- Unit tests (colcon test) ---
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_frame_conv test/test_frame_conv.cpp)
+  target_link_libraries(test_frame_conv inslib_wrapper)
+endif()
 
 ament_package()
