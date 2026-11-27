@@ -58,6 +58,7 @@ ament_target_dependencies(inslib_node rclcpp sensor_msgs nav_msgs geometry_msgs 
 
 install(TARGETS inslib_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/csv_to_rosbag.py DESTINATION lib/${PROJECT_NAME})
 
 # --- 5. Unit tests (colcon test) ---
 if(BUILD_TESTING)
