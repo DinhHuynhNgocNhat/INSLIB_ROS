@@ -1,0 +1,41 @@
+# inslib_ros parameters - keys mirror datasets/*/config.yaml.
+# Values below: datasets/pedestrian/07_outdoor_only/config.yaml
+# IMPORTANT: every element of a list must be a double (0.0, not 0),
+# ROS 2 rejects lists that mix integers and doubles.
+inslib_node:
+  ros__parameters:
+    ros:
+      imu_topic: imu/data
+      gnss_fix_topic: gnss/fix
+      gnss_vel_topic: gnss/vel
+      map_frame: map
+      base_frame: base_link
+      publish_tf: true
+      qos_depth: 500
+      path_decimation: 10      # IMU 98 Hz -> path ~10 Hz
+      path_max_len: 20000
+
+    max_deadreckoning_sec: 300.0
+    automotive_mode: false
+    chi2_disable: false
+
+    imu:
+      gyr_psd: 1.218469679e-07
+      acc_psd: 1.178087207e-05
+      gyr_bias_rw: 2.0e-06
+      acc_bias_rw: 3.0e-05
+      acc_misalignment: [1.001037576, 0.0, 0.0, -0.0008621933014, 0.9997156924, 0.0, -0.0001318843448, 4.457193189e-05, 1.000956844]
+      gyr_misalignment: [1.007804403, 0.0005298074733, 0.001978920293, 0.001232078721, 1.004287541, -0.001657959477, 0.0003292523038, 0.0008676369752, 0.9964990567]
+      acc_fixed_bias: [-0.036521, 0.062743, -0.071273]
+      gyr_fixed_bias: [0.00266462, 0.00479632, -0.00106585]
+
+    gnss:
+      leverarm_frd: [0.02, 0.28, 0.01]
+      delay_ms: 200
+      pos_stddev_fallback_m: [5.0, 10.0]
+      use_vel: false            # Q1 from M0: set true to fuse gnss/vel
+
+    init_stddev:
+      rpy_init_stddev_rad_deg: 3.0
+      acc_bias_init_stddev_mps2: 0.05
+      gyr_bias_init_stddev_rps_deg: 0.5

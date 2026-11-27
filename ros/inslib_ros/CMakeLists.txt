@@ -51,11 +51,13 @@ target_include_directories(inslib_wrapper PUBLIC
 target_link_libraries(inslib_wrapper PUBLIC inslib_core)
 set_target_properties(inslib_wrapper PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# --- 4. Link test program (step 2; replaced by the ROS node in step 5) ---
-add_executable(inslib_node src/main.cpp)
-target_link_libraries(inslib_node inslib_core)
+# --- 4. ROS 2 node ---
+add_executable(inslib_node src/main.cpp src/inslib_node.cpp src/params.cpp)
+target_link_libraries(inslib_node inslib_wrapper)
+ament_target_dependencies(inslib_node rclcpp sensor_msgs nav_msgs geometry_msgs tf2_ros)
 
 install(TARGETS inslib_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 # --- 5. Unit tests (colcon test) ---
 if(BUILD_TESTING)
