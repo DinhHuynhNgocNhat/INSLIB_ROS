@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "inslib_ros/inslib_node.hpp"
 
+#include <geometry_msgs/msg/transform_stamped.hpp>
+
 namespace inslib_ros
 {
 
@@ -16,6 +18,14 @@ const char* modeName(int m)
     case NAV_SUITE_MODE_FULL: return "FULL";
     default: return "?";
     }
+}
+
+void toRos(const Quat& q, geometry_msgs::msg::Quaternion& out)
+{
+    out.w = q.w;
+    out.x = q.x;
+    out.y = q.y;
+    out.z = q.z;
 }
 } // namespace
 
@@ -40,6 +50,14 @@ InslibNode::InslibNode(const rclcpp::NodeOptions& options) : rclcpp::Node("insli
             ros_cfg_.gnss_vel_topic, qos,
             [this](const geometry_msgs::msg::TwistWithCovarianceStamped::ConstSharedPtr& m) { onVel(m); });
     }
+
+    pub_odom_ = create_publisher<nav_msgs::msg::Odometry>("~/odometry", 10);
+    pub_pose_ = create_publisher<geometry_msgs::msg::PoseStamped>("~/pose", 10);
+    pub_path_ = create_publisher<nav_msgs::msg::Path>("~/path", rclcpp::QoS(1).transient_local());
+    pub_fix_ = create_publisher<sensor_msgs::msg::NavSatFix>("~/fix", 10);
+    if (ros_cfg_.publish_tf) tf_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
+
+    path_.header.frame_id = ros_cfg_.map_frame;
 }
 
 void InslibNode::onImu(const sensor_msgs::msg::Imu::ConstSharedPtr& msg)
@@ -80,10 +98,8 @@ void InslibNode::onVel(const geometry_msgs::msg::TwistWithCovarianceStamped::Con
     core_->onGnssVel(t_us, v, cov);
 }
 
-// Step 7 version: only log the mode (publishing comes in step 8)
 void InslibNode::publish(const builtin_interfaces::msg::Time& stamp)
 {
-    (void)stamp; // used in step 8
     CoreOutput o;
     core_->getOutput(o);
 
@@ -92,8 +108,68 @@ void InslibNode::publish(const builtin_interfaces::msg::Time& stamp)
         RCLCPP_INFO(get_logger(), "nav_suite mode: %s -> %s", modeName(last_mode_), modeName(o.mode));
         last_mode_ = static_cast<int>(o.mode);
     }
-    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 5000, "%s  epochs %lld  gnss %lld",
-                         modeName(o.mode), core_->epochs(), core_->gnssUsed());
+    if (!o.ins_ready) return; // no position yet (or coasting too long)
+
+    nav_msgs::msg::Odometry odom;
+    odom.header.stamp = stamp;
+    odom.header.frame_id = ros_cfg_.map_frame;
+    odom.child_frame_id = ros_cfg_.base_frame;
+    odom.pose.pose.position.x = o.pos_enu[0];
+    odom.pose.pose.position.y = o.pos_enu[1];
+    odom.pose.pose.position.z = o.pos_enu[2];
+    toRos(o.q_enu_flu, odom.pose.pose.orientation);
+    // M1: attitude variance only; position covariance (from UDU) is future work
+    odom.pose.covariance[21] = o.rpy_var[0];
+    odom.pose.covariance[28] = o.rpy_var[1];
+    odom.pose.covariance[35] = o.rpy_var[2];
+    odom.twist.twist.linear.x = o.vel_flu[0]; // REP-105: twist in child frame
+    odom.twist.twist.linear.y = o.vel_flu[1];
+    odom.twist.twist.linear.z = o.vel_flu[2];
+    odom.twist.twist.angular.x = o.omega_flu[0];
+    odom.twist.twist.angular.y = o.omega_flu[1];
+    odom.twist.twist.angular.z = o.omega_flu[2];
+    pub_odom_->publish(odom);
+
+    geometry_msgs::msg::PoseStamped pose;
+    pose.header = odom.header;
+    pose.pose = odom.pose.pose;
+    pub_pose_->publish(pose);
+
+    if (tf_)
+    {
+        geometry_msgs::msg::TransformStamped tf;
+        tf.header = odom.header;
+        tf.child_frame_id = ros_cfg_.base_frame;
+        tf.transform.translation.x = o.pos_enu[0];
+        tf.transform.translation.y = o.pos_enu[1];
+        tf.transform.translation.z = o.pos_enu[2];
+        tf.transform.rotation = odom.pose.pose.orientation;
+        tf_->sendTransform(tf);
+    }
+
+    if (ros_cfg_.path_decimation > 0 && (n_published_ % ros_cfg_.path_decimation) == 0)
+    {
+        path_.header.stamp = stamp;
+        path_.poses.push_back(pose);
+        if (static_cast<int>(path_.poses.size()) > ros_cfg_.path_max_len)
+            path_.poses.erase(path_.poses.begin());
+        pub_path_->publish(path_);
+
+        sensor_msgs::msg::NavSatFix fix; // fused lat/lon/h, decimated like the path
+        fix.header = odom.header;
+        fix.header.frame_id = ros_cfg_.base_frame;
+        fix.status.status = sensor_msgs::msg::NavSatStatus::STATUS_FIX;
+        fix.latitude = o.llh_deg[0];
+        fix.longitude = o.llh_deg[1];
+        fix.altitude = o.llh_deg[2];
+        fix.position_covariance_type = sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_UNKNOWN;
+        pub_fix_->publish(fix);
+    }
+    ++n_published_;
+
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 5000,
+                         "%s  pos ENU [%.2f %.2f %.2f] m  epochs %lld  gnss %lld", modeName(o.mode),
+                         o.pos_enu[0], o.pos_enu[1], o.pos_enu[2], core_->epochs(), core_->gnssUsed());
 }
 
 } // namespace inslib_ros
