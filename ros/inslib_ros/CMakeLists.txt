@@ -57,7 +57,7 @@ target_link_libraries(inslib_node inslib_wrapper)
 ament_target_dependencies(inslib_node rclcpp sensor_msgs nav_msgs geometry_msgs tf2_ros)
 
 install(TARGETS inslib_node DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch config rviz DESTINATION share/${PROJECT_NAME})
 install(PROGRAMS scripts/csv_to_rosbag.py DESTINATION lib/${PROJECT_NAME})
 
 # --- 5. Unit tests (colcon test) ---
