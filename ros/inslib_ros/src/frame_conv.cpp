@@ -40,7 +40,7 @@ void sandwich(const double R[9], const double C[9], double out[9])
 }
 } // namespace
 
-// ---- TODO (step 3.4): write these four yourself ---------------------------
+// ---- TODO (step 3.4) ---------------------------
 void fluToFrd(const double flu[3], double frd[3])
 {
     frd[0] = flu[0];

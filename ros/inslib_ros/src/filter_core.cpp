@@ -116,7 +116,7 @@ void FilterCore::onGnssFix(int64_t t_us, bool status_ok, double lat_deg, double 
     g.t_us = t_us;
     g.pos.llh[0] = lat_deg * kDeg2Rad;
     g.pos.llh[1] = lon_deg * kDeg2Rad;
-    g.pos.llh[2] = alt_m; // NavSatFix altitude = WGS84 ellipsoid (REP-145)
+    g.pos.llh[2] = alt_m; // NavSatFix altitude = WGS84 ellipsoid (sensor_msgs/NavSatFix.msg)
     if (cov_type > 0) // COVARIANCE_TYPE_APPROXIMATED / DIAGONAL_KNOWN / KNOWN
     {
         covEnuRowMajorToNedColMajor(cov_enu_rm, g.pos.Qll_ned);
